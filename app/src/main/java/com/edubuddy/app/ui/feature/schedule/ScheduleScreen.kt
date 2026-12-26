@@ -387,7 +387,7 @@ fun EventCard(
             ) {
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        start.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).uppercase(),
+                        Fmt.monthShort(start.toLocalDate()).uppercase(),
                         style = MaterialTheme.typography.labelSmall, color = muted,
                     )
                 }

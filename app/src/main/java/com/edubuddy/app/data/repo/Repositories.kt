@@ -8,12 +8,15 @@ import com.edubuddy.app.data.db.AttendanceStatus
 import com.edubuddy.app.data.db.BudgetEntity
 import com.edubuddy.app.data.db.ClassSlotEntity
 import com.edubuddy.app.data.db.EventEntity
+import com.edubuddy.app.data.db.GradeEntity
 import com.edubuddy.app.data.db.HolidayEntity
+import com.edubuddy.app.data.db.RepeatRule
 import com.edubuddy.app.data.db.SubjectEntity
 import com.edubuddy.app.data.db.SubtaskEntity
 import com.edubuddy.app.data.db.TaskEntity
 import com.edubuddy.app.data.db.TransactionEntity
 import com.edubuddy.app.data.db.TxnType
+import com.edubuddy.app.domain.TaskRepeat
 import com.edubuddy.app.reminders.ReminderScheduler
 import com.edubuddy.app.widget.WidgetUpdater
 import java.time.LocalDate
@@ -122,12 +125,57 @@ class TaskRepository(
         return id
     }
 
+    /**
+     * Completing a repeating task creates its next occurrence; reopening it takes that occurrence
+     * back. Does nothing if the task is already in that state, so a double tap can't add two.
+     */
     suspend fun setCompleted(id: Long, completed: Boolean) {
-        val t = db.tasks().get(id) ?: return
-        val updated = t.copy(completedAt = if (completed) clock.now().toEpochMilli() else null)
+        val now = clock.now().toEpochMilli()
+        var spawned: TaskEntity? = null
+        var removedId: Long? = null
+        val updated = db.withTransaction {
+            val t = db.tasks().get(id)?.takeIf { (it.completedAt != null) != completed } ?: return@withTransaction null
+            val result = if (completed) {
+                spawned = createNext(t, now)
+                t.copy(completedAt = now, snoozedUntil = null, nextTaskId = spawned?.id)
+            } else {
+                val next = t.nextTaskId?.let { db.tasks().get(it) }
+                val untouched = next != null && isUntouched(t, next)
+                if (next != null && untouched) { db.tasks().delete(next); removedId = next.id }
+                // If the next occurrence was already worked on, it carries the series on alone.
+                t.copy(completedAt = null, nextTaskId = null, repeat = if (next != null && !untouched) RepeatRule.NONE else t.repeat)
+            }
+            db.tasks().upsert(result)
+            result
+        } ?: return
+        reminders.syncTask(updated)
+        spawned?.let { reminders.syncTask(it) }
+        removedId?.let { reminders.cancelTask(it) }
+        widgets.refresh()
+    }
+
+    private suspend fun createNext(t: TaskEntity, now: Long): TaskEntity? {
+        val due = TaskRepeat.nextDue(t.dueAt, t.repeat, now, clock.zone()) ?: return null
+        val next = t.copy(id = 0, dueAt = due, completedAt = null, snoozedUntil = null, nextTaskId = null, createdAt = now)
+        val id = db.tasks().upsert(next)
+        db.tasks().replaceSubtasks(id, db.tasks().subtasks(t.id).map { it.copy(done = false) })
+        return next.copy(id = id)
+    }
+
+    private suspend fun isUntouched(done: TaskEntity, next: TaskEntity): Boolean {
+        val asCreated = done.copy(
+            id = next.id, dueAt = next.dueAt, completedAt = null, snoozedUntil = null, nextTaskId = null, createdAt = next.createdAt,
+        )
+        val steps = db.tasks().subtasks(next.id)
+        return next == asCreated && steps.none { it.done } && steps.map { it.title } == db.tasks().subtasks(done.id).map { it.title }
+    }
+
+    /** Reminds again [minutes] from now without changing the deadline. */
+    suspend fun snooze(id: Long, minutes: Int) {
+        val t = db.tasks().get(id)?.takeIf { it.completedAt == null } ?: return
+        val updated = t.copy(snoozedUntil = clock.now().toEpochMilli() + minutes * 60_000L)
         db.tasks().upsert(updated)
         reminders.syncTask(updated)
-        widgets.refresh()
     }
 
     suspend fun toggleSubtask(s: SubtaskEntity) {
@@ -228,4 +276,12 @@ class HolidayRepository(private val db: AppDatabase, private val widgets: Widget
     suspend fun delete(h: HolidayEntity) { db.holidays().delete(h); widgets.refresh() }
     suspend fun restore(h: HolidayEntity) { db.holidays().insertAll(listOf(h)); widgets.refresh() }
     suspend fun on(day: LocalDate): HolidayEntity? = db.holidays().on(day.toEpochDay())
+}
+
+class GradeRepository(private val db: AppDatabase) {
+    val grades = db.grades().observeAll()
+    suspend fun get(id: Long) = db.grades().get(id)
+    suspend fun save(g: GradeEntity) { db.grades().upsert(g) }
+    suspend fun delete(g: GradeEntity) = db.grades().delete(g)
+    suspend fun restore(g: GradeEntity) = db.grades().insertAll(listOf(g))
 }

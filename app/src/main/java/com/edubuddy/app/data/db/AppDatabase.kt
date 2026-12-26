@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AttendanceEntity::class,
         FocusSessionEntity::class,
         HolidayEntity::class,
+        GradeEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun attendance(): AttendanceDao
     abstract fun focus(): FocusDao
     abstract fun holidays(): HolidayDao
+    abstract fun grades(): GradeDao
 
     companion object {
         /** v2: holidays & breaks. */
@@ -44,10 +46,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3: repeating tasks, persistent snooze, and grades. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `repeat` TEXT NOT NULL DEFAULT 'NONE'")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `snoozedUntil` INTEGER")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `nextTaskId` INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `grades` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`semester` INTEGER NOT NULL, `title` TEXT NOT NULL, `creditTenths` INTEGER NOT NULL, " +
+                        "`points` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "edubuddy.db")
                 // Schema changes always ship an explicit Migration; we never silently wipe user data.
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

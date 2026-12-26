@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.0
+
+**Updating from 1.1.0 or earlier needs a one-time reinstall.** Those builds were signed with a temporary key. Open Settings → Back up now, uninstall, install this version, then restore the backup. Later updates install normally.
+
+### New
+- **Grades & CGPA.** SGPA per semester and CGPA on the 10-point scale, weighted by credits. Add courses one by one or a whole past semester in one entry, and see the average you need to reach a target.
+- **Repeating tasks.** Daily, weekly or every two weeks. Completing one creates the next with a fresh checklist, and Undo takes it back.
+- **App shortcuts.** Long-press the icon for New task, Add expense or Start focus.
+- With app lock on, EduBuddy's contents are hidden in the recent apps screen.
+
+### Fixed
+- **App lock could be bypassed** by rotating the phone on the lock screen, or by reopening the app from Recents after Android had closed it.
+- **EduBuddy's data was included in Android's cloud backup**, although the app says nothing is uploaded. It's now excluded. Copying directly to a new phone still works.
+- A snoozed task reminder was lost if the app restarted before it fired.
+- Restoring a damaged backup could make the app crash every time it opened. Such files are now rejected and your data is left alone.
+- After opening a notification, rotating the phone jumped back to that notification's screen.
+- The widget could say "Tomorrow" above a message about today, and showed old data after a restore or erase.
+
+### Technical
+- Gradle 9.7, Android Gradle Plugin 9.5, Kotlin 2.5, Compose 1.13, Room 2.8. Targets Android 16.
+- Database v3 with an explicit migration, tested from every earlier version.
+- Signed with a permanent release key.
+
 ## 1.1.0
 
 ### New

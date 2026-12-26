@@ -529,19 +529,17 @@ fun <T> UnderlineTabs(
     modifier: Modifier = Modifier,
 ) {
     val index = options.indexOf(selected).coerceAtLeast(0)
-    androidx.compose.material3.TabRow(
+    androidx.compose.material3.PrimaryTabRow(
         selectedTabIndex = index,
         modifier = modifier.fillMaxWidth().padding(horizontal = Gutter),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        indicator = { positions ->
-            if (index < positions.size) {
-                androidx.compose.material3.TabRowDefaults.PrimaryIndicator(
-                    Modifier.tabIndicatorOffsetCompat(positions[index]),
-                    width = 28.dp, height = 2.dp, color = MaterialTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(1.dp),
-                )
-            }
+        indicator = {
+            androidx.compose.material3.TabRowDefaults.PrimaryIndicator(
+                Modifier.tabIndicatorOffset(index),
+                width = 28.dp, height = 2.dp, color = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(1.dp),
+            )
         },
         divider = { Hairline() },
     ) {
@@ -556,6 +554,3 @@ fun <T> UnderlineTabs(
         }
     }
 }
-
-private fun Modifier.tabIndicatorOffsetCompat(position: androidx.compose.material3.TabPosition): Modifier =
-    with(androidx.compose.material3.TabRowDefaults) { this@tabIndicatorOffsetCompat.tabIndicatorOffset(position) }

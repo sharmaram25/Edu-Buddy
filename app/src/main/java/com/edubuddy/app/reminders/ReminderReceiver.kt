@@ -32,7 +32,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_SNOOZE_TASK -> {
                         val id = intent.getLongExtra(EXTRA_ID, 0)
                         Notifier(context).cancel(ReminderScheduler.notificationId(ReminderType.TASK, id))
-                        app.container.reminders.snoozeTask(id, SNOOZE_MINUTES)
+                        app.container.tasks.snooze(id, SNOOZE_MINUTES)
                     }
                 }
             } finally {

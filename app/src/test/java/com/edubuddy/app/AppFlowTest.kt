@@ -19,9 +19,11 @@ import com.edubuddy.app.data.db.AttendanceStatus
 import com.edubuddy.app.data.db.ClassKind
 import com.edubuddy.app.data.db.ClassSlotEntity
 import com.edubuddy.app.data.db.EventEntity
+import com.edubuddy.app.data.db.GradeEntity
 import com.edubuddy.app.data.db.HolidayEntity
 import com.edubuddy.app.data.db.EventKind
 import com.edubuddy.app.data.db.Priority
+import com.edubuddy.app.data.db.RepeatRule
 import com.edubuddy.app.data.db.SubjectEntity
 import com.edubuddy.app.data.db.SubtaskEntity
 import com.edubuddy.app.data.db.TaskEntity
@@ -178,6 +180,27 @@ class AppFlowTest {
         assertTrue("expected alarms to be scheduled", alarms.isNotEmpty())
         assertTrue(created.dueAt > System.currentTimeMillis())
 
+        // ---- Grades ----
+        tab("More")
+        waitForText("Grades & CGPA")
+        click("Grades & CGPA")
+        waitForText("No grades yet")
+        runBlocking {
+            container.grades.save(GradeEntity(semester = 1, title = "Semester 1 total", creditTenths = 220, points = 835))
+            container.grades.save(GradeEntity(semester = 2, title = "Digital Logic", creditTenths = 40, points = 900))
+            container.grades.save(GradeEntity(semester = 2, title = "Programming Lab", creditTenths = 15, points = 1000))
+        }
+        waitForText("SEMESTER 2 · SGPA 9.27 · 5.5 CREDITS")
+        waitForText("8.53")              // CGPA over 27.5 credits
+        shot("21_grades")
+        click("Add grade")
+        waitForText("Save and add another")
+        click("Data Structures")         // suggested from the user's own subjects
+        shot("22_grade_editor")
+        click("Save")
+        rule.waitUntil(10_000) { runBlocking { container.db.grades().all().any { it.title == "Data Structures" && it.semester == 2 } } }
+        back()
+
         // ---- Money editor ----
         tab("Money")
         waitForText("Add entry")
@@ -275,7 +298,7 @@ class AppFlowTest {
         c.tasks.save(TaskEntity(title = "Linked list assignment", subjectId = ds, kind = TaskKind.ASSIGNMENT, dueAt = at(0, 23, 59), priority = Priority.HIGH),
             listOf(SubtaskEntity(taskId = 0, title = "Insert & delete", done = true), SubtaskEntity(taskId = 0, title = "Reverse list"), SubtaskEntity(taskId = 0, title = "Write report")))
         c.tasks.save(TaskEntity(title = "ER diagram for library system", subjectId = dbms, kind = TaskKind.PROJECT, dueAt = at(2, 17)))
-        c.tasks.save(TaskEntity(title = "Revise graph theory", subjectId = maths, kind = TaskKind.EXAM, dueAt = at(5, 9), priority = Priority.LOW))
+        c.tasks.save(TaskEntity(title = "Revise graph theory", subjectId = maths, kind = TaskKind.EXAM, dueAt = at(5, 9), priority = Priority.LOW, repeat = RepeatRule.WEEKLY))
         c.tasks.save(TaskEntity(title = "Lab record: pendulum", subjectId = phy, kind = TaskKind.ASSIGNMENT, dueAt = at(-1, 17), priority = Priority.MEDIUM))
         c.tasks.save(TaskEntity(title = "Read chapter 4: Normalisation", subjectId = dbms, kind = TaskKind.READING, dueAt = at(12, 18)))
 

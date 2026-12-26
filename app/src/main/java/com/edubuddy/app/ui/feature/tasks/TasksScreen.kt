@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Undo
@@ -65,6 +66,7 @@ import androidx.navigation.NavHostController
 import com.edubuddy.app.AppContainer
 import com.edubuddy.app.core.Fmt
 import com.edubuddy.app.data.db.Priority
+import com.edubuddy.app.data.db.RepeatRule
 import com.edubuddy.app.data.db.SubjectEntity
 import com.edubuddy.app.data.db.TaskWithProgress
 import com.edubuddy.app.data.prefs.Settings
@@ -396,6 +398,10 @@ fun TaskRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (task.repeat != RepeatRule.NONE && !done) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Rounded.Repeat, "Repeats ${task.repeat.label.lowercase()}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
         if (task.priority == Priority.HIGH && !done) {
             Spacer(Modifier.width(6.dp))

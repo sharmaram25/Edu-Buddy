@@ -31,6 +31,9 @@ enum class ReminderType(val code: Int) {
  * replaces its alarm instead of stacking duplicates, and deleting an item cancels it.
  * [rescheduleAll] rebuilds everything from the database; it runs on app start, after reboot,
  * after app update, and when the clock or timezone changes.
+ *
+ * Every sync takes [mutex]. A receiver often runs while the cold-start rebuild is still going, and
+ * the rebuild must not overwrite a newer alarm using a row it read before the change.
  */
 class ReminderScheduler(
     private val context: Context,
@@ -46,16 +49,15 @@ class ReminderScheduler(
 
     // ---- Per-item sync ---------------------------------------------------------------------
 
-    fun syncTask(task: TaskEntity) {
+    suspend fun syncTask(task: TaskEntity) = mutex.withLock { armTask(task) }
+
+    private fun armTask(task: TaskEntity) {
         cancel(ReminderType.TASK, task.id)
         if (task.completedAt != null) return
-        TimeMath.effectiveReminderAt(task.dueAt, task.reminderMinutes, clock.now().toEpochMilli())
-            ?.let { schedule(ReminderType.TASK, task.id, it) }
-    }
-
-    /** Re-fires the task's reminder [minutes] from now without changing its deadline. */
-    fun snoozeTask(id: Long, minutes: Int) {
-        schedule(ReminderType.TASK, id, clock.now().toEpochMilli() + minutes * 60_000L)
+        val now = clock.now().toEpochMilli()
+        val at = task.snoozedUntil?.takeIf { it > now }
+            ?: TimeMath.effectiveReminderAt(task.dueAt, task.reminderMinutes, now)
+        if (at != null) schedule(ReminderType.TASK, task.id, at)
     }
 
     fun cancelTask(id: Long) {
@@ -63,7 +65,9 @@ class ReminderScheduler(
         Notifier(context).cancel(notificationId(ReminderType.TASK, id))
     }
 
-    fun syncEvent(event: EventEntity) {
+    suspend fun syncEvent(event: EventEntity) = mutex.withLock { armEvent(event) }
+
+    private fun armEvent(event: EventEntity) {
         cancel(ReminderType.EVENT, event.id)
         TimeMath.effectiveReminderAt(event.startAt, event.reminderMinutes, clock.now().toEpochMilli())
             ?.let { schedule(ReminderType.EVENT, event.id, it) }
@@ -71,7 +75,9 @@ class ReminderScheduler(
 
     fun cancelEvent(id: Long) = cancel(ReminderType.EVENT, id)
 
-    fun syncClass(slot: ClassSlotEntity) {
+    suspend fun syncClass(slot: ClassSlotEntity) = mutex.withLock { armClass(slot) }
+
+    private fun armClass(slot: ClassSlotEntity) {
         cancel(ReminderType.CLASS, slot.id)
         if (slot.reminderMinutes < 0) return
         val (fireAt, _) = nextClassReminder(slot, clock.now())
@@ -83,7 +89,9 @@ class ReminderScheduler(
 
     fun cancelClass(id: Long) = cancel(ReminderType.CLASS, id)
 
-    suspend fun syncDigest() {
+    suspend fun syncDigest() = mutex.withLock { armDigest() }
+
+    private suspend fun armDigest() {
         cancel(ReminderType.DIGEST, 0)
         val s = settings.current()
         if (!s.dailyDigest || !s.onboarded) return
@@ -101,7 +109,7 @@ class ReminderScheduler(
 
     suspend fun rescheduleAll() = mutex.withLock {
         val now = clock.now().toEpochMilli()
-        db.classSlots().all().forEach { syncClass(it) }
+        db.classSlots().all().forEach { armClass(it) }
 
         // AlarmManager allows ~500 alarms per app. Keep a generous margin by only arming the
         // nearest items; the rest are armed on a later rebuild (every app open and every morning).
@@ -109,13 +117,13 @@ class ReminderScheduler(
         db.events().upcoming(now)
             .filter { it.startAt < horizon }
             .sortedBy { it.startAt }.take(150)
-            .forEach { syncEvent(it) }
-        db.tasks().pendingAfter(now)
+            .forEach { armEvent(it) }
+        db.tasks().remindableAfter(now)
             .filter { it.dueAt < horizon }
             .sortedBy { it.dueAt }.take(200)
-            .forEach { syncTask(it) }
+            .forEach { armTask(it) }
 
-        syncDigest()
+        armDigest()
 
         val focus = settings.currentFocus()
         if (focus.isRunning && focus.endsAt > 0) scheduleFocusEnd(focus.endsAt)

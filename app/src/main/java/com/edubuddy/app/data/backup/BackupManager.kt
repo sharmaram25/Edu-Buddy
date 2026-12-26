@@ -4,12 +4,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.edubuddy.app.core.Clock
+import com.edubuddy.app.core.GradeMath
 import com.edubuddy.app.data.db.AppDatabase
 import com.edubuddy.app.data.db.AttendanceEntity
 import com.edubuddy.app.data.db.BudgetEntity
 import com.edubuddy.app.data.db.ClassSlotEntity
 import com.edubuddy.app.data.db.EventEntity
 import com.edubuddy.app.data.db.FocusSessionEntity
+import com.edubuddy.app.data.db.GradeEntity
 import com.edubuddy.app.data.db.HolidayEntity
 import com.edubuddy.app.data.db.SubjectEntity
 import com.edubuddy.app.data.db.SubtaskEntity
@@ -19,11 +21,15 @@ import com.edubuddy.app.data.db.TxnType
 import com.edubuddy.app.data.model.Categories
 import com.edubuddy.app.data.prefs.Settings
 import com.edubuddy.app.data.prefs.SettingsRepository
+import com.edubuddy.app.reminders.Notifier
 import com.edubuddy.app.reminders.ReminderScheduler
+import com.edubuddy.app.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -44,6 +50,7 @@ data class BackupFile(
     val attendance: List<AttendanceEntity> = emptyList(),
     val focusSessions: List<FocusSessionEntity> = emptyList(),
     val holidays: List<HolidayEntity> = emptyList(),
+    val grades: List<GradeEntity> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "edubuddy-backup"
@@ -58,6 +65,7 @@ class BackupManager(
     private val db: AppDatabase,
     private val settings: SettingsRepository,
     private val reminders: ReminderScheduler,
+    private val widgets: WidgetUpdater,
     private val clock: Clock,
     private val appVersion: String,
 ) {
@@ -75,6 +83,7 @@ class BackupManager(
         attendance = db.attendance().all(),
         focusSessions = db.focus().all(),
         holidays = db.holidays().all(),
+        grades = db.grades().all(),
     )
 
     fun encode(b: BackupFile): String = BackupCodec.encode(b)
@@ -88,13 +97,20 @@ class BackupManager(
     }
 
     suspend fun readFrom(uri: Uri): BackupFile = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri)?.use { input ->
-            // Guard against picking a huge unrelated file.
-            val bytes = input.readBytes()
-            if (bytes.size > 50 * 1024 * 1024) throw BackupException("That file is too large to be a backup.")
-            String(bytes)
-        } ?: throw BackupException("Couldn't open the chosen file.")
+        val text = context.contentResolver.openInputStream(uri)?.use { String(readLimited(it)) } ?: throw BackupException("Couldn't open the chosen file.")
         decode(text)
+    }
+
+    /** Stops as soon as the limit is passed, so picking a huge unrelated file can't exhaust memory. */
+    private fun readLimited(input: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return out.toByteArray()
+            out.write(buffer, 0, n)
+            if (out.size() > MAX_BACKUP_BYTES) throw BackupException("That file is too large to be a backup.")
+        }
     }
 
     /** Replaces ALL current data with the backup. Atomic: on any error nothing changes. */
@@ -111,6 +127,7 @@ class BackupManager(
                 db.money().clear()
                 db.money().clearBudgets()
                 db.subjects().clear()
+                db.grades().clear()
 
                 db.subjects().insertAll(b.subjects)
                 db.classSlots().insertAll(b.classSlots)
@@ -122,6 +139,7 @@ class BackupManager(
                 db.attendance().insertAll(b.attendance)
                 db.focus().insertAll(b.focusSessions)
                 db.holidays().insertAll(b.holidays)
+                db.grades().insertAll(b.grades)
             }
         } catch (e: Exception) {
             reminders.rescheduleAll() // put back alarms for the untouched current data
@@ -130,6 +148,7 @@ class BackupManager(
         // Keep this device's lock preference; restore everything else.
         settings.update { current -> b.settings.copy(onboarded = true, appLock = current.appLock) }
         reminders.rescheduleAll()
+        widgets.refresh()
     }
 
     fun stats(b: BackupFile) = BackupStats(b.subjects.size, b.classSlots.size, b.tasks.size, b.events.size, b.transactions.size)
@@ -161,11 +180,15 @@ class BackupManager(
         db.withTransaction {
             db.attendance().clear(); db.focus().clear(); db.classSlots().clear(); db.events().clear()
             db.tasks().clear(); db.money().clear(); db.money().clearBudgets(); db.subjects().clear()
-            db.holidays().clear()
+            db.holidays().clear(); db.grades().clear()
         }
         settings.clearAll()
+        Notifier(context).cancelAll()
         reminders.rescheduleAll()
+        widgets.refresh()
     }
+
+    private companion object { const val MAX_BACKUP_BYTES = 50 * 1024 * 1024 }
 }
 
 class BackupException(message: String) : Exception(message)
@@ -188,6 +211,21 @@ object BackupCodec {
         }
         if (b.format != BackupFile.FORMAT) throw BackupException("This file isn't an EduBuddy backup.")
         if (b.version > BackupFile.VERSION) throw BackupException("This backup was made by a newer version of EduBuddy.")
+        if (!isSane(b)) throw BackupException("This backup is damaged and wasn't restored. Your current data is unchanged.")
         return b
+    }
+
+    /**
+     * Rejects values the app could never have written and can't display. Without this check a
+     * damaged file restores fine, then crashes the app every time it opens.
+     */
+    private fun isSane(b: BackupFile): Boolean {
+        val days = -1_000_000L..1_000_000L
+        return b.classSlots.all { it.dayOfWeek in 1..7 && it.startMinute >= 0 && it.startMinute < it.endMinute && it.endMinute < 24 * 60 } &&
+            b.subjects.all { it.attendanceTarget == null || it.attendanceTarget in 1..99 } &&
+            b.attendance.all { it.epochDay in days } &&
+            b.transactions.all { it.epochDay in days && it.amountPaise > 0 } &&
+            b.holidays.all { it.startDay in days && it.endDay in days && it.startDay <= it.endDay } &&
+            b.grades.all { it.semester >= 1 && it.points in 0..GradeMath.MAX_POINTS && it.creditTenths in 1..GradeMath.MAX_CREDITS }
     }
 }

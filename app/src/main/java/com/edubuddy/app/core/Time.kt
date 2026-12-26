@@ -113,6 +113,9 @@ object Fmt {
     /** "Thursday, 13 November" */
     fun dateLong(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale))
 
+    /** "Nov" */
+    fun monthShort(d: LocalDate): String = d.month.getDisplayName(TextStyle.SHORT, locale)
+
     /** "November 2026" */
     fun month(ym: YearMonth): String = ym.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
 

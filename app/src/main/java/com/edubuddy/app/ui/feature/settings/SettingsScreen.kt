@@ -100,6 +100,8 @@ class SettingsViewModel(c: AppContainer) : EduViewModel(c) {
 
     fun update(transform: (Settings) -> Settings) = write {
         val before = c.settings.current()
+        // Whoever turns the lock on is already inside; don't lock them out on the spot.
+        if (!before.appLock && transform(before).appLock) c.appLock.unlock()
         c.settings.update(transform)
         val after = c.settings.current()
         if (before.dailyDigest != after.dailyDigest || before.dailyDigestMinute != after.dailyDigestMinute) c.reminders.syncDigest()
@@ -257,7 +259,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ) == BiometricManager.BIOMETRIC_SUCCESS
                 }
                 ListRow(
-                    "App lock", subtitle = if (canLock) "Require fingerprint, face or screen lock to open" else "Set up a screen lock on your phone first",
+                    "App lock", subtitle = if (canLock) "Require fingerprint, face or screen lock to open, and hide EduBuddy in recent apps" else "Set up a screen lock on your phone first",
                     icon = Icons.Rounded.Fingerprint,
                     onClick = if (canLock) ({ vm.update { it.copy(appLock = !it.appLock) } }) else null,
                     trailing = { Switch(checked = s.appLock && canLock, enabled = canLock, onCheckedChange = { v -> vm.update { it.copy(appLock = v) } }) },

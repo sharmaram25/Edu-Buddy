@@ -76,5 +76,7 @@ class Notifier(private val context: Context) {
         }
     }
 
+    fun cancelAll() = NotificationManagerCompat.from(context).cancelAll()
+
     fun cancel(notificationId: Int) = NotificationManagerCompat.from(context).cancel(notificationId)
 }

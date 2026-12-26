@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Checkbox
@@ -41,6 +42,7 @@ import androidx.lifecycle.viewModelScope
 import com.edubuddy.app.AppContainer
 import com.edubuddy.app.core.Fmt
 import com.edubuddy.app.data.db.Priority
+import com.edubuddy.app.data.db.RepeatRule
 import com.edubuddy.app.data.db.SubjectEntity
 import com.edubuddy.app.data.db.SubtaskEntity
 import com.edubuddy.app.data.db.TaskEntity
@@ -51,6 +53,7 @@ import com.edubuddy.app.ui.common.ConfirmDialog
 import com.edubuddy.app.ui.common.EduDatePicker
 import com.edubuddy.app.ui.common.EduTimePicker
 import com.edubuddy.app.ui.common.EduViewModel
+import com.edubuddy.app.ui.common.DropdownField
 import com.edubuddy.app.ui.common.EditorScaffold
 import com.edubuddy.app.ui.common.FormSection
 import com.edubuddy.app.ui.common.LocalMessenger
@@ -84,6 +87,7 @@ class TaskEditViewModel(c: AppContainer, private val route: TaskEditRoute) : Edu
     var time by mutableStateOf(LocalTime.of(23, 59))
     var priority by mutableStateOf(Priority.MEDIUM)
     var reminder by mutableStateOf(24 * 60)
+    var repeat by mutableStateOf(RepeatRule.NONE)
     var notes by mutableStateOf("")
     val subtasks = mutableStateListOf<SubtaskEntity>()
     var titleError by mutableStateOf<String?>(null)
@@ -101,7 +105,7 @@ class TaskEditViewModel(c: AppContainer, private val route: TaskEditRoute) : Edu
                 if (t != null) {
                     original = t
                     title = t.title; subjectId = t.subjectId; kind = t.kind; priority = t.priority
-                    reminder = t.reminderMinutes; notes = t.notes
+                    reminder = t.reminderMinutes; notes = t.notes; repeat = t.repeat
                     val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(t.dueAt), c.clock.zone())
                     date = dt.toLocalDate(); time = dt.toLocalTime()
                     originalSubtasks = c.tasks.getSubtasks(t.id)
@@ -113,7 +117,7 @@ class TaskEditViewModel(c: AppContainer, private val route: TaskEditRoute) : Edu
         }
     }
 
-    private fun fingerprint() = listOf(title, subjectId, kind, date, time, priority, reminder, notes, subtasks.map { it.title to it.done }).toString()
+    private fun fingerprint() = listOf(title, subjectId, kind, date, time, priority, reminder, repeat, notes, subtasks.map { it.title to it.done }).toString()
     val dirty get() = loaded && fingerprint() != baseline
 
     fun createSubject(name: String, color: Int) = viewModelScope.launch {
@@ -130,7 +134,9 @@ class TaskEditViewModel(c: AppContainer, private val route: TaskEditRoute) : Edu
         val due = date.atTime(time).atZone(c.clock.zone()).toInstant().toEpochMilli()
         val entity = (original ?: TaskEntity(title = "", dueAt = due)).copy(
             title = title.trim(), subjectId = subjectId, kind = kind, dueAt = due,
-            priority = priority, notes = notes.trim(), reminderMinutes = reminder,
+            priority = priority, notes = notes.trim(), reminderMinutes = reminder, repeat = repeat,
+            // A new deadline or reminder replaces an old snooze.
+            snoozedUntil = original?.takeIf { it.dueAt == due && it.reminderMinutes == reminder }?.snoozedUntil,
         )
         val subs = subtasks.toList()
         write { c.tasks.save(entity, subs) }
@@ -207,6 +213,11 @@ fun TaskEditScreen(route: TaskEditRoute, onBack: () -> Unit) {
 
         ReminderField(vm.reminder, { vm.reminder = it }, Icons.Rounded.NotificationsActive)
 
+        DropdownField(
+            label = "Repeat", value = vm.repeat.label, icon = Icons.Rounded.Repeat,
+            options = RepeatRule.entries, optionLabel = { it.label }, onSelect = { vm.repeat = it },
+        )
+
         FormSection("Checklist") {
             Column {
                 vm.subtasks.forEachIndexed { i, s ->
@@ -253,7 +264,7 @@ fun TaskEditScreen(route: TaskEditRoute, onBack: () -> Unit) {
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete task?",
-            message = "“${vm.title}” and its checklist will be removed.",
+            message = "“${vm.title}” and its checklist will be removed." + if (vm.repeat != RepeatRule.NONE) " It won't repeat again." else "",
             confirmLabel = "Delete", destructive = true,
             onConfirm = {
                 val name = vm.title

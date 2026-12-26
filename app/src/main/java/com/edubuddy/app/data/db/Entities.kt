@@ -1,5 +1,6 @@
 package com.edubuddy.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -83,6 +84,11 @@ enum class TaskKind(val label: String) {
     ASSIGNMENT("Assignment"), PROJECT("Project"), EXAM("Exam prep"), READING("Reading"), OTHER("Other")
 }
 
+/** How often a task comes back once it's completed. Names are persisted; never rename one. */
+enum class RepeatRule(val label: String, val days: Long) {
+    NONE("Doesn't repeat", 0), DAILY("Every day", 1), WEEKLY("Every week", 7), FORTNIGHTLY("Every 2 weeks", 14)
+}
+
 enum class Priority(val label: String) { LOW("Low"), MEDIUM("Medium"), HIGH("High") }
 
 @Serializable
@@ -105,6 +111,11 @@ data class TaskEntity(
     val completedAt: Long? = null,
     val reminderMinutes: Int = 24 * 60,
     val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "NONE") val repeat: RepeatRule = RepeatRule.NONE,
+    /** Set by "Snooze" on a reminder. Stored so the snooze survives the process being killed. */
+    val snoozedUntil: Long? = null,
+    /** For a completed repeating task: the occurrence created in its place, so Undo can remove it. */
+    val nextTaskId: Long? = null,
 )
 
 @Serializable
@@ -202,3 +213,19 @@ data class HolidayEntity(
 ) {
     fun covers(epochDay: Long) = epochDay in startDay..endDay
 }
+
+/**
+ * A final grade: one course, or a whole past semester entered as a single line.
+ * See [com.edubuddy.app.core.GradeMath] for the units.
+ */
+@Serializable
+@Entity(tableName = "grades")
+data class GradeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 1-based semester number. */
+    val semester: Int,
+    val title: String,
+    val creditTenths: Int,
+    /** Grade points in hundredths, 0..1000. */
+    val points: Int,
+)

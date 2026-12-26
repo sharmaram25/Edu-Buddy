@@ -8,11 +8,13 @@ import com.edubuddy.app.data.backup.BackupManager
 import com.edubuddy.app.data.db.AppDatabase
 import com.edubuddy.app.data.prefs.SettingsRepository
 import com.edubuddy.app.data.repo.AttendanceRepository
+import com.edubuddy.app.data.repo.GradeRepository
 import com.edubuddy.app.data.repo.HolidayRepository
 import com.edubuddy.app.data.repo.MoneyRepository
 import com.edubuddy.app.data.repo.ScheduleRepository
 import com.edubuddy.app.data.repo.SubjectRepository
 import com.edubuddy.app.data.repo.TaskRepository
+import com.edubuddy.app.domain.AppLock
 import com.edubuddy.app.domain.DigestBuilder
 import com.edubuddy.app.domain.FocusController
 import com.edubuddy.app.reminders.Notifier
@@ -35,6 +37,7 @@ class EduBuddyApp : Application() {
         // Rebuild alarms on every cold start: cheap, idempotent, and self-healing if the
         // system dropped them (e.g. after a force-stop).
         container.appScope.launch { container.reminders.rescheduleAll() }
+        container.appScope.launch { AppShortcuts.publish(this@EduBuddyApp) }
     }
 }
 
@@ -58,7 +61,9 @@ class AppContainer(context: Context) {
     val money = MoneyRepository(db, widgets)
     val attendance = AttendanceRepository(db, widgets)
     val holidays = HolidayRepository(db, widgets)
+    val grades = GradeRepository(db)
     val focus = FocusController(db, settings, reminders, clock)
     val digestBuilder = DigestBuilder(db, settings, clock)
-    val backup = BackupManager(appContext, db, settings, reminders, clock, BuildConfig.VERSION_NAME)
+    val backup = BackupManager(appContext, db, settings, reminders, widgets, clock, BuildConfig.VERSION_NAME)
+    val appLock = AppLock(elapsedRealtime = android.os.SystemClock::elapsedRealtime)
 }

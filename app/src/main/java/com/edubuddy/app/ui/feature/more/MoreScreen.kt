@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BeachAccess
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.Grade
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
@@ -54,6 +55,7 @@ import com.edubuddy.app.ui.common.PageHeader
 import com.edubuddy.app.ui.common.eduViewModel
 import com.edubuddy.app.ui.navigation.EventEditRoute
 import com.edubuddy.app.ui.navigation.FocusRoute
+import com.edubuddy.app.ui.navigation.GradesRoute
 import com.edubuddy.app.ui.navigation.HolidaysRoute
 import com.edubuddy.app.ui.navigation.SearchRoute
 import com.edubuddy.app.ui.navigation.SettingsRoute
@@ -107,6 +109,8 @@ fun MoreScreen(nav: NavHostController) {
         item {
             Group {
                 Entry(Icons.Outlined.HowToReg, "Subjects & attendance", "Percentages and how many you can miss") { nav.navigate(SubjectsRoute) }
+                Hairline(start = 60.dp)
+                Entry(Icons.Outlined.Grade, "Grades & CGPA", "SGPA by semester and what you need next") { nav.navigate(GradesRoute) }
                 Hairline(start = 60.dp)
                 Entry(Icons.Outlined.Timer, "Focus timer", "Timed sessions, tracked per subject") { nav.navigate(FocusRoute) }
                 Hairline(start = 60.dp)

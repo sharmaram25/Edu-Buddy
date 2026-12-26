@@ -86,11 +86,10 @@ data class TaskWithProgress(
     val completedAt: Long?,
     val reminderMinutes: Int,
     val createdAt: Long,
+    val repeat: RepeatRule,
     val subtaskCount: Int,
     val subtaskDone: Int,
-) {
-    fun toEntity() = TaskEntity(id, title, subjectId, kind, dueAt, priority, notes, completedAt, reminderMinutes, createdAt)
-}
+)
 
 @Dao
 interface TaskDao {
@@ -114,8 +113,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks")
     suspend fun all(): List<TaskEntity>
 
-    @Query("SELECT * FROM tasks WHERE completedAt IS NULL AND dueAt > :after")
-    suspend fun pendingAfter(after: Long): List<TaskEntity>
+    /** Open tasks that may still need an alarm: due later, or snoozed until later. */
+    @Query("SELECT * FROM tasks WHERE completedAt IS NULL AND (dueAt > :after OR snoozedUntil > :after)")
+    suspend fun remindableAfter(after: Long): List<TaskEntity>
 
     @Query("SELECT * FROM tasks WHERE completedAt IS NULL AND dueAt >= :from AND dueAt < :to ORDER BY dueAt")
     suspend fun pendingBetween(from: Long, to: Long): List<TaskEntity>
@@ -247,4 +247,18 @@ interface HolidayDao {
     @Delete suspend fun delete(h: HolidayEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(items: List<HolidayEntity>)
     @Query("DELETE FROM holidays") suspend fun clear()
+}
+
+@Dao
+interface GradeDao {
+    @Query("SELECT * FROM grades ORDER BY semester DESC, id")
+    fun observeAll(): Flow<List<GradeEntity>>
+
+    @Query("SELECT * FROM grades") suspend fun all(): List<GradeEntity>
+    @Query("SELECT * FROM grades WHERE id = :id") suspend fun get(id: Long): GradeEntity?
+
+    @Upsert suspend fun upsert(g: GradeEntity): Long
+    @Delete suspend fun delete(g: GradeEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(items: List<GradeEntity>)
+    @Query("DELETE FROM grades") suspend fun clear()
 }

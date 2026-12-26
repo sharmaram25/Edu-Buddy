@@ -22,3 +22,15 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object SearchRoute
 @Serializable data object HolidaysRoute
+@Serializable data object GradesRoute
+@Serializable data class GradeEditRoute(val id: Long = 0, val semester: Int = 0)
+
+/** Values of the `route` intent extra that open a screen from a notification or launcher shortcut. */
+object DeepLink {
+    const val TODAY = "today"
+    const val SCHEDULE = "schedule"
+    const val FOCUS = "focus"
+    const val NEW_TASK = "new-task"
+    const val NEW_EXPENSE = "new-expense"
+    const val TASK_PREFIX = "task/"
+}

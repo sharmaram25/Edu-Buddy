@@ -58,6 +58,8 @@ import androidx.navigation.toRoute
 import com.edubuddy.app.ui.common.LocalMessenger
 import com.edubuddy.app.ui.common.Messenger
 import com.edubuddy.app.ui.feature.focus.FocusScreen
+import com.edubuddy.app.ui.feature.grades.GradeEditScreen
+import com.edubuddy.app.ui.feature.grades.GradesScreen
 import com.edubuddy.app.ui.feature.money.MoneyScreen
 import com.edubuddy.app.ui.feature.money.TransactionEditScreen
 import com.edubuddy.app.ui.feature.more.MoreScreen
@@ -100,10 +102,12 @@ fun AppRoot(onboarded: Boolean, pendingRoute: StateFlow<String?>, consumeRoute: 
         val r = route ?: return@LaunchedEffect
         if (!onboarded) return@LaunchedEffect
         when {
-            r == "today" -> nav.switchTab(TodayRoute)
-            r == "schedule" -> nav.switchTab(ScheduleRoute)
-            r == "focus" -> nav.navigate(FocusRoute) { launchSingleTop = true }
-            r.startsWith("task/") -> r.removePrefix("task/").toLongOrNull()?.let {
+            r == DeepLink.TODAY -> nav.switchTab(TodayRoute)
+            r == DeepLink.SCHEDULE -> nav.switchTab(ScheduleRoute)
+            r == DeepLink.FOCUS -> nav.navigate(FocusRoute) { launchSingleTop = true }
+            r == DeepLink.NEW_TASK -> nav.navigate(TaskEditRoute()) { launchSingleTop = true }
+            r == DeepLink.NEW_EXPENSE -> nav.navigate(TxnEditRoute()) { launchSingleTop = true }
+            r.startsWith(DeepLink.TASK_PREFIX) -> r.removePrefix(DeepLink.TASK_PREFIX).toLongOrNull()?.let {
                 nav.switchTab(TasksRoute)
                 nav.navigate(TaskEditRoute(id = it))
             }
@@ -173,6 +177,8 @@ fun AppRoot(onboarded: Boolean, pendingRoute: StateFlow<String?>, consumeRoute: 
                     composable<FocusRoute> { FocusScreen(onBack = { nav.popBackStack() }) }
                     composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }
                     composable<SearchRoute> { SearchScreen(nav) }
+                    composable<GradesRoute> { GradesScreen(nav) }
+                    composable<GradeEditRoute> { GradeEditScreen(it.toRoute(), onBack = { nav.popBackStack() }) }
                     composable<HolidaysRoute> { HolidaysScreen(onBack = { nav.popBackStack() }) }
                 }
             }

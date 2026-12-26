@@ -82,8 +82,9 @@ class TodayWidget : GlanceAppWidget() {
             if (AgendaMath.holidayOn(d, holidays) != null) emptyList() else AgendaMath.classesOn(d, slots, subjects, emptyMap(), clock)
         var classes = on(today).filter { !it.isOver(now) }
         if (classes.isEmpty()) {
-            date = today.plusDays(1)
-            classes = on(date)
+            // Only look ahead when tomorrow has something; otherwise the empty text is about today.
+            classes = on(today.plusDays(1))
+            if (classes.isNotEmpty()) date = today.plusDays(1)
         }
         val holidayToday = AgendaMath.holidayOn(today, holidays)
         val zone = clock.zone()
