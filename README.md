@@ -10,6 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/sharmaram25/Edu-Buddy/releases/latest/download/EduBuddy.apk"><b>Download the APK</b></a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a>
+  &nbsp;·&nbsp; <a href="#building">Build it yourself</a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/04_today.png" width="200" alt="Today"/>
   <img src="docs/screenshots/05_schedule_timetable.png" width="200" alt="Timetable"/>
   <img src="docs/screenshots/07_tasks.png" width="200" alt="Tasks"/>
@@ -26,9 +32,31 @@ EduBuddy is built natively in Kotlin and Jetpack Compose. It needs no account an
 
 ## Download
 
-**[Download EduBuddy.apk](https://github.com/sharmaram25/Edu-Buddy/releases/latest/download/EduBuddy.apk)** (Android 8.0 or newer, about 4 MB). This link always serves the newest version. Older versions are on the [Releases](../../releases) page, and [CHANGELOG.md](CHANGELOG.md) lists what's new.
+**[Download EduBuddy.apk](https://github.com/sharmaram25/Edu-Buddy/releases/latest/download/EduBuddy.apk)** for Android 8.0 or newer (about 4 MB). The link always gives you the newest version.
 
-**Updating from 1.1.0 or earlier:** those builds were signed with a temporary key, so Android won't install this version over them. Once only: open *Settings → Back up now*, uninstall EduBuddy, install the new APK, then choose *Restore from backup*. Later updates install normally.
+1. Open the downloaded file on your phone.
+2. If Android asks, allow your browser or file manager to install apps.
+3. Tap **Install**.
+
+**Updating from 1.1.0 or earlier** takes a one-time reinstall, because those builds were signed with a temporary key:
+
+1. In the old app, open **Settings → Back up now** and save the file.
+2. Uninstall EduBuddy and install the new APK.
+3. On the welcome screen, tap **Restore from a backup** and pick the file.
+
+Later updates install over the app as usual.
+
+<details>
+<summary>Check that the APK is genuine</summary>
+
+Run `apksigner verify --print-certs EduBuddy.apk`. The certificate's SHA-256 digest should be:
+
+```
+9d392708d58363602eb6f13d777abf866b4a4927e65b21486042eed8298bea48
+```
+
+Each [release](../../releases) also lists the SHA-256 of its APK.
+</details>
 
 ## Features
 
@@ -53,6 +81,17 @@ EduBuddy is built natively in Kotlin and Jetpack Compose. It needs no account an
 
 EduBuddy uses an "Ink & Ember" identity: warm paper, near-black ink and a single ember accent reserved for *now*. The colours, type, motion rules and assets are documented in [docs/BRAND.md](docs/BRAND.md).
 
+## Built with
+
+| | |
+|---|---|
+| **Language & UI** | Kotlin 2.5, Jetpack Compose with Material 3, Navigation Compose, Glance for the widget |
+| **Data** | Room (SQLite) with tested migrations, DataStore, kotlinx.serialization for backups |
+| **System** | AlarmManager for reminders, BiometricPrompt for the app lock |
+| **Build & tests** | Gradle 9.7, Android Gradle Plugin 9.5, JUnit, Robolectric, GitHub Actions |
+
+Supports Android 8.0 (API 26) and up, and targets Android 16 (API 36).
+
 ## Building
 
 Requirements: JDK 17 and the Android SDK. Gradle downloads the SDK platform (37.2) if it's missing and you've accepted the licences.
@@ -62,11 +101,32 @@ Requirements: JDK 17 and the Android SDK. Gradle downloads the SDK platform (37.
 ./gradlew testDebugUnitTest    # unit, database and UI tests on Robolectric
 ```
 
-`AppFlowTest` drives the real app on Robolectric. It goes through onboarding, seeds realistic data, visits every screen, creates a task through the editor (checking the database row and the armed alarm), searches, opens holidays and switches to dark mode. Screenshots go to `app/build/screenshots/`. `DataLayerTest` upgrades databases created by 1.0 and 1.1 and checks that nothing is lost. CI runs the same steps on every push ([.github/workflows/android.yml](.github/workflows/android.yml)).
+The main test classes:
+
+- **`AppFlowTest`** drives the real app from onboarding to dark mode: it seeds realistic data, opens each main screen, and adds a task and a grade through their editors. It saves the screenshots used above to `app/build/screenshots/`.
+- **`DataLayerTest`** upgrades databases created by 1.0 and 1.1 and checks that their data survives. It also covers repeating tasks and snoozed reminders.
+- **`AppLockFlowTest`** checks that recreating the activity, as rotation does, never unlocks the app.
+- **`CoreLogicTest`** and **`PlannerLogicTest`** cover the money, attendance, grade, date and backup rules.
+
+[CI](.github/workflows/android.yml) runs the tests, lint and a release build on every push.
 
 ### Signing
 
 Release builds fall back to the debug key so they install for testing. To sign with your own key, copy `keystore.properties.example` to `keystore.properties` (git-ignored), point it at your keystore and build again. Android only accepts updates signed with the same key, so keep that keystore safe and backed up.
+
+### Publishing a release
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and add the changes to `CHANGELOG.md`.
+2. Run `./gradlew assembleRelease` with your `keystore.properties` in place.
+3. Rename the APK to `EduBuddy.apk` and publish it:
+
+```bash
+cp app/build/outputs/apk/release/app-release.apk EduBuddy.apk
+gh release create vX.Y.Z EduBuddy.apk --title "EduBuddy X.Y.Z" --latest \
+  --notes "SHA-256: $(sha256sum EduBuddy.apk | cut -d' ' -f1)"
+```
+
+Keep the filename `EduBuddy.apk`. The permanent download link depends on it.
 
 ## How it works
 
